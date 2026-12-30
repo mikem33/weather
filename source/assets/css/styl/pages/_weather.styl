@@ -13,40 +13,39 @@
 // size: the temperature in Tanker and, beside it, the place, the condition and feels like.
 
 .now
+    margin-bottom var(--v-space)
     &:not([hidden])
         display flex
         flex-wrap wrap
-        align-items flex-end
-        column-gap rem(32)
         row-gap rem(16)
-    margin-bottom var(--v-space)
+        column-gap rem(32)
+        align-items flex-end
     p
         margin-bottom 0
     &-icon
-        font-size "clamp(%s, 6vw, %s)" % (rem(64) rem(115))
         line-height 1
+        font-size "clamp(%s, 6vw, %s)" % (rem(64) rem(115))
     &-temp
+        line-height .85
         font-family $tanker
         font-size "clamp(%s, 7vw, %s)" % (rem(96) rem(135))
-        line-height .85
     &-place
-        font-family $tanker
-        font-size "clamp(%s, 3.5vw, %s)" % (rem(40) rem(67))
         line-height .9
-        margin-bottom 0
+        font-family $tanker
+        margin-bottom rem(8)
+        font-size "clamp(%s, 3.5vw, %s)" % (rem(40) rem(67))
     // Same as the post titles on the design's home: Rubik SemiBold 36/38.
-    &-condition
-        margin-top rem(8)
-        font-family $rubik
+    & &-condition
         font-weight 600
-        font-size "clamp(%s, 1.9vw, %s)" % (rem(24) rem(36))
-        line-height 1.05
         color $neonBlue
+        line-height 1.05
+        font-family $rubik
+        margin-bottom rem(8)
+        font-size "clamp(%s, 1.9vw, %s)" % (rem(24) rem(36))
     &-feels
-        margin-top rem(8)
+        color $neonBlue
         font-family $roboto
         font-size "clamp(%s, 1vw, %s)" % (rem(16) rem(18))
-        color $neonBlue
 
 // $Details
 // Wind, humidity, sunrise and sunset in a row: the label like the design's post meta
@@ -54,30 +53,30 @@
 // Two columns below 768px.
 
 .details
-    &:not([hidden])
-        display grid
-        grid-template-columns repeat(4, 1fr)
-        gap rem(24)
-        +below(767)
-            grid-template-columns repeat(2, 1fr)
-    margin 0 0 var(--v-space)
     padding rem(24) 0
+    margin 0 0 var(--v-space)
     border-top 1px solid $transparentWhite
     border-bottom 1px solid $transparentWhite
+    &:not([hidden])
+        gap rem(24)
+        display grid
+        grid-template-columns repeat(4, 1fr)
+        +below(767)
+            grid-template-columns repeat(2, 1fr)
 
 .detail
     &-label
-        margin-bottom rem(8)
-        font-family $roboto
         font-size rem(16)
-        text-transform uppercase
+        font-family $roboto
+        margin-bottom rem(8)
         color $transparentWhite
+        text-transform uppercase
     &-value
         margin 0
-        font-family $rubik
         font-weight 600
-        font-size "clamp(%s, 1.9vw, %s)" % (rem(24) rem(36))
         line-height 1.05
+        font-family $rubik
+        font-size "clamp(%s, 1.9vw, %s)" % (rem(24) rem(36))
 
 // $Sections
 // Next 24 hours and next 6 days: an h3 title (Tanker, from the global scale) and a list.
@@ -105,15 +104,16 @@
 
 .hours-track
     position relative
+    margin-bottom rem(16)
     &:before,
     &:after
-        content ''
-        position absolute
         top 0
         bottom 0
-        width "clamp(%s, 12vw, %s)" % (rem(64) rem(240))
+        content ''
+        position absolute
         pointer-events none
         transition opacity $pseudotransition
+        width "clamp(%s, 12vw, %s)" % (rem(64) rem(240))
     &:before
         left unquote("calc(50% - 50vw)")
         background linear-gradient(to right, $oxfordBlue, rgba($oxfordBlue, 0))
@@ -126,46 +126,45 @@
 
 // One row that scrolls sideways, from edge to edge of the window: time like the post
 // meta, the icon, and the temperature like the post titles. The current hour ("Now") in
-// Neon Blue.
+// Neon Blue. The native scrollbar is replaced by .scrollbar, and the list is draggable with
+// the mouse (both from scrollbar.js).
 
 .hours-list
-    display flex
     gap rem(8)
+    cursor grab
+    display flex
     overflow-x auto
+    user-select none
+    scrollbar-width none
     // Full bleed: the list spans the whole window and the padding puts the first hour
     // back in line with the wrapper, so hours are not cut at the wrapper's edges.
     margin-inline unquote("calc(50% - 50vw)")
     padding-inline unquote("calc(50vw - 50%)")
-    // The native scrollbar is replaced by .scrollbar (scrollbar.js).
-    scrollbar-width none
     &::-webkit-scrollbar
         display none
-    // Draggable with the mouse (scrollbar.js).
-    cursor grab
-    user-select none
     &[data-dragging]
         cursor grabbing
 
 .hour
-    display flex
-    flex-direction column
-    align-items center
     gap rem(12)
+    display flex
     flex 0 0 rem(72)
     padding rem(16) 0
     font-size inherit
+    align-items center
+    flex-direction column
     &-time
-        font-family $roboto
         font-size rem(16)
-        text-transform uppercase
+        font-family $roboto
         color $transparentWhite
+        text-transform uppercase
     &-icon
-        font-size rem(32)
         line-height 1
+        font-size rem(32)
     &-temp
+        line-height 1
         font-weight 600
         font-size rem(24)
-        line-height 1
     &-now &-time,
     &-now &-temp
         color $neonBlue
@@ -176,60 +175,60 @@
 
 .day
     display grid
-    grid-template-columns rem(112) rem(48) rem(56) rem(48) 1fr rem(48)
-    align-items center
-    column-gap rem(16)
     padding rem(20) 0
     font-size inherit
+    align-items center
+    column-gap rem(16)
     border-bottom 1px solid $transparentWhite
+    grid-template-columns rem(112) rem(48) rem(56) rem(48) 1fr rem(48)
     +below(767)
-        grid-template-columns rem(64) rem(36) rem(44) rem(40) 1fr rem(40)
         column-gap rem(8)
+        grid-template-columns rem(64) rem(36) rem(44) rem(40) 1fr rem(40)
     &-name
+        line-height 1
         font-weight 600
         font-size "clamp(%s, 1.9vw, %s)" % (rem(20) rem(28))
-        line-height 1
     &-today &-name
         color $neonBlue
     &-icon
-        font-size rem(32)
         line-height 1
+        font-size rem(32)
         text-align center
     &-rain
-        font-family $roboto
-        font-size rem(16)
         color $moonstone
+        font-size rem(16)
+        font-family $roboto
     &-min,
     &-max
+        line-height 1
         font-weight 600
         font-size rem(20)
-        line-height 1
     &-min
         text-align right
         color $transparentWhite
     // The track is the whole scale; the bar is this day's range, placed with the custom
     // properties the script sets (--range-start, --range-width).
     &-range
-        position relative
         height rem(6)
+        position relative
         border-radius rem(3)
         background-color rgba($white, .1)
     &-range-bar
-        position absolute
         top 0
         bottom 0
+        position absolute
+        border-radius rem(3)
         left var(--range-start)
         width var(--range-width)
-        border-radius rem(3)
         background-color $neonBlue
 
 // $Credit
 // A full-width band like the design's footer: Deep Black, Rubik 16px, the link in Neon Blue.
 
 .credit
+    font-size rem(16)
     padding-top rem(32)
     padding-bottom rem(32)
-    font-size rem(16)
     background-color $deepBlack
 
 // $Scrollbar
@@ -238,30 +237,29 @@
 // --thumb-start as fractions of the track.
 
 .scrollbar
-    position relative
     height rem(6)
-    margin-top rem(16)
+    cursor pointer
+    user-select none
+    position relative
+    touch-action none
     border-radius rem(3)
     background-color rgba($white, .1)
-    cursor pointer
-    touch-action none
-    user-select none
     // A taller invisible hit area, so the thin bar is easy to grab.
     &:before
         content ''
-        position absolute
         inset rem(-8) 0
+        position absolute
     &[data-scrollable="false"]
         visibility hidden
     &-thumb
-        position absolute
         top 0
         bottom 0
-        left unquote("calc(var(--thumb-start, 0) * 100%)")
-        width unquote("calc(var(--thumb-size, 1) * 100%)")
+        position absolute
         border-radius rem(3)
         background-color $neonBlue
         transition background-color $basetransition
+        left unquote("calc(var(--thumb-start, 0) * 100%)")
+        width unquote("calc(var(--thumb-size, 1) * 100%)")
     &:hover &-thumb,
     &[data-dragging] &-thumb
         background-color lighten($neonBlue, 15%)

@@ -22,21 +22,21 @@ textarea
     color $white
 
 body
-    line-height 1.4
     // 100vw includes the vertical scrollbar; clip what full-bleed blocks push past it.
     overflow-x clip
+    line-height 1.4
     font-family $rubik
     background-color $oxfordBlue
 
 ::-moz-selection
-    background $neonBlue
     color $white
     text-shadow none
+    background $neonBlue
 
 ::selection
-    background $neonBlue
     color $white
     text-shadow none
+    background $neonBlue
 
 hr
     border 0
@@ -60,19 +60,19 @@ textarea
     resize vertical
 
 .chromeframe
-    margin 0.2em 0
-    background #ccc
     color #000
+    margin 0.2em 0
     padding 0.2em 0
+    background #ccc
 
 // $Layout
 
 .wrapper
     width 100%
     margin 0 auto
+    position relative
     if wrapperSize
         max-width $wrapperSize
-    position relative
 
 .align
     width 100%
@@ -126,12 +126,12 @@ a
 // Nonsense katakana under each section title, as in the miguelmorera.com design.
 // Decorative only (aria-hidden in the HTML).
 .katakana
+    line-height 1.2
+    color $moonstone
     margin-top rem(12)
     margin-bottom rem(24)
     font-family $cherryBomb
     font-size "clamp(%s, 1.6vw, %s)" % (rem(18) rem(30))
-    line-height 1.2
-    color $moonstone
 
 .overlay
     top 0
@@ -148,9 +148,8 @@ a
     visibility hidden
     pointer-events none
     background-color rgba(0,0,0,.4)
-    transition opacity .5s, visibility .5s, transform .4s
     -webkit-tap-highlight-color transparent
-    -webkit-tap-highlight-color rgba(0,0,0,0)
+    transition opacity .5s, visibility .5s, transform .4s
 
 .embed-container
     height 0
