@@ -53,16 +53,15 @@ const CODES = {
 // assets/images is Vite's public folder, so its files are served from the page's own folder.
 const ICONS = `${import.meta.env.BASE_URL}icons/`;
 
-// Thresholds for detail().
+// Thresholds for detail() and summary().
 const HEAVY_RAIN = 7.5; // mm/h
 const STRONG_GUSTS = 50; // km/h
 const VERY_STRONG_GUSTS = 70; // km/h
 const LOW_VISIBILITY = 200; // m
 const VERY_HIGH_UV = 8; // WHO scale
 const EXTREME_UV = 11; // WHO scale
-const EASING_HOURS = 6;
-const EXPECTED_HOURS = 3;
-const EXPECTED_PROBABILITY = 50; // %
+const LIKELY = 50; // %, chance of rain or snow
+const TEMPERATURE_CHANGE = 3; // degrees between two days' highs
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -175,7 +174,7 @@ async function fetchForecast(place) {
         longitude: place.lon,
         timezone: place.tz,
         current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day,precipitation,wind_gusts_10m,visibility,uv_index',
-        hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+        hourly: 'temperature_2m,weather_code,precipitation_probability,is_day,wind_gusts_10m,visibility,uv_index',
         daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
         forecast_days: 6,
     });
@@ -197,16 +196,12 @@ function showStatus(state, text) {
 
 const isWet = (code) => ['rain', 'snow', 'storm'].includes(kind(code));
 
-// A short phrase that adds to the condition's name, or '' if there is nothing to add.
-// Only one is shown: the first rule that applies.
+// What is worth adding to the condition's name about this moment, or '' if nothing is.
+// Only one phrase is shown: the first rule that applies.
 function detail(d) {
     const { weather_code: code, precipitation, interval, visibility } = d.current;
     const gusts = d.current.wind_gusts_10m;
     const uv = d.current.uv_index;
-    const h = d.hourly;
-    const now = currentHourIndex(d);
-    // The first of the next hours that passes the test, as an index, or undefined.
-    const nextHour = (hours, test) => h.time.map((_, k) => k).slice(now + 1, now + 1 + hours).find(test);
 
     if (code === 99) return 'with heavy hail';
     if (code === 96) return 'with hail';
@@ -214,23 +209,190 @@ function detail(d) {
     if (kind(code) === 'storm' && precipitation * (3600 / interval) >= HEAVY_RAIN) return 'with heavy rain';
     if (gusts >= VERY_STRONG_GUSTS) return 'with very strong gusts';
     if (gusts >= STRONG_GUSTS) return 'with strong gusts';
-    if ((code === 45 || code === 48) && visibility !== null && visibility < LOW_VISIBILITY) {
-        return 'with very low visibility';
-    }
-    if (isWet(code)) {
-        const dry = nextHour(EASING_HOURS, (k) => !isWet(h.weather_code[k]));
-        if (dry !== undefined) return `easing around ${hhmm(h.time[dry])}`;
-    } else {
-        const wet = nextHour(EXPECTED_HOURS, (k) => isWet(h.weather_code[k])
-            && h.precipitation_probability[k] >= EXPECTED_PROBABILITY);
-        if (wet !== undefined) {
-            const what = kind(h.weather_code[wet]) === 'snow' ? 'snow' : 'rain';
-            return `${what} expected around ${hhmm(h.time[wet])}`;
-        }
-    }
+    if (isDenseFog(code, visibility)) return 'with very low visibility';
     if (uv >= EXTREME_UV) return 'with extreme UV';
     if (uv >= VERY_HIGH_UV) return 'with very high UV';
     return '';
+}
+
+function isDenseFog(code, visibility) {
+    return (code === 45 || code === 48) && visibility !== null && visibility < LOW_VISIBILITY;
+}
+
+// ── summary: how the weather evolves until 06:00 ──
+
+const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
+const hourOf = (iso) => Number(iso.slice(11, 13));
+
+function partOfDay(hour) {
+    if (hour < 6 || hour >= 22) return 'night';
+    if (hour < 12) return 'morning';
+    if (hour < 18) return 'afternoon';
+    return 'evening';
+}
+
+// A weather code in the words of a sentence.
+function sky(code) {
+    if (code <= 1) return 'clear';
+    if (code === 2) return 'partly cloudy';
+    if (code === 3) return 'overcast';
+    if (code <= 48) return 'foggy';
+    if ([56, 57, 66, 67].includes(code)) return 'freezing rain';
+    if (code <= 55) return 'drizzle';
+    if (kind(code) === 'snow') return 'snow';
+    return kind(code) === 'storm' ? 'thunderstorms' : 'rain';
+}
+
+// The value that appears most; the first one to appear wins a tie.
+function mostCommon(values) {
+    const counts = new Map();
+    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+}
+
+// The hours the summary covers, as indexes: from the next one until 06:00. With less than
+// three left it starts at 06:00 and covers the whole day instead.
+function summaryHours(d) {
+    const { time } = d.hourly;
+    const isSix = (k) => hourOf(time[k]) === 6;
+    let start = currentHourIndex(d) + 1;
+    let end = start + 1;
+    while (end < time.length && !isSix(end)) end++;
+    if (end - start < 3) {
+        start = isSix(start) ? start : end;
+        end = Math.min(start + 24, time.length);
+    }
+    return time.map((_, k) => k).slice(start, end);
+}
+
+// Splits the hours into stretches of the same weather. Rain or snow that is likely and
+// lasts two hours or more is a stretch of its own; the rest goes by parts of the day.
+function stretches(d, hours) {
+    const h = d.hourly;
+    const isLikely = (k) => isWet(h.weather_code[k]) && (h.precipitation_probability[k] ?? 100) >= LIKELY;
+
+    // Wet runs, joined when two dry hours or less separate them.
+    const runs = [];
+    for (const k of hours.filter(isLikely)) {
+        const run = runs.at(-1);
+        if (run && k - run.last <= 3) {
+            run.broken ||= k - run.last > 1;
+            run.last = k;
+            run.wet.push(k);
+        } else runs.push({ first: k, last: k, wet: [k], broken: false });
+    }
+
+    const list = [];
+    const addDry = (from, to) => {
+        const parts = [];
+        for (let k = from; k < to; k++) {
+            const name = partOfDay(hourOf(h.time[k]));
+            if (parts.at(-1)?.name !== name) parts.push({ name, skies: [] });
+            const code = h.weather_code[k];
+            parts.at(-1).skies.push(isWet(code) ? `a chance of ${sky(code)}` : sky(code));
+        }
+        // An hour alone says little next to the others.
+        const long = parts.filter((part) => part.skies.length > 1);
+        for (const { name, skies } of long) {
+            const what = mostCommon(skies);
+            const previous = list.at(-1);
+            if (previous?.parts && previous.what === what) previous.parts.push(name);
+            else list.push({ what, parts: [name] });
+        }
+    };
+
+    let next = hours[0];
+    const end = hours.at(-1) + 1;
+    for (const run of runs.filter((r) => r.wet.length > 1)) {
+        addDry(next, run.first);
+        const skies = run.wet.map((k) => sky(h.weather_code[k]));
+        let what = mostCommon(skies);
+        if (what !== 'thunderstorms' && skies.includes('thunderstorms')) what += ' and thunderstorms';
+        if (run.broken) what += ' on and off';
+        list.push({ what, from: run.first, to: run.last + 1 });
+        next = run.last + 1;
+    }
+    addDry(next, end);
+    return list;
+}
+
+function skySentence(d, hours) {
+    const { time } = d.hourly;
+    const start = hours[0];
+    const end = hours.at(-1) + 1;
+    const list = stretches(d, hours);
+
+    const isWhole = list.length === 1 && (list[0].parts || (list[0].from === start && list[0].to === end));
+    if (isWhole) {
+        const hour = hourOf(time[start]);
+        let when = 'for the rest of the day';
+        if (hour === 6) when = 'all day';
+        else if (partOfDay(hour) === 'night') when = 'for the rest of the night';
+        else if (partOfDay(hour) === 'evening') when = 'this evening and tonight';
+        return `${capitalize(list[0].what)} ${when}.`;
+    }
+
+    // Two changes at most, and rain or snow before anything else.
+    while (list.length > 3) {
+        const dry = list.findLastIndex((stretch, i) => i > 0 && stretch.parts);
+        list.splice(dry > 0 ? dry : list.length - 1, 1);
+    }
+
+    const texts = list.map((stretch, i) => {
+        const { what, parts, from, to } = stretch;
+        if (!parts) {
+            const isOn = from === currentHourIndex(d) + 1 && isWet(d.current.weather_code);
+            if (isOn) return `${what} until ${hhmm(time[to])}`;
+            if (to === end) return `${what} from ${hhmm(time[from])} on`;
+            return `${what} from ${hhmm(time[from])} to ${hhmm(time[to])}`;
+        }
+        // Next to rain or snow, their hours already say when.
+        if ((list[i - 1] && !list[i - 1].parts) || (list[i + 1] && !list[i + 1].parts)) return what;
+        if (parts.at(-1) === 'night') {
+            return parts.length === 1 ? `${what} tonight` : `${what} from this ${parts[0]} on`;
+        }
+        return `${what} this ${parts.join(', ').replace(/, (?=\w+$)/, ' and ')}`;
+    });
+    return `${capitalize(texts.join(', then '))}.`;
+}
+
+// The one thing to watch out for in those hours, or '' if there is none or detail()
+// already says it.
+function warningSentence(d, hours) {
+    const h = d.hourly;
+    const said = detail(d);
+    const highest = (values) => hours.reduce((best, k) => (values[k] > values[best] ? k : best));
+
+    const gust = highest(h.wind_gusts_10m);
+    if (h.wind_gusts_10m[gust] >= STRONG_GUSTS && !said.includes('gusts')) {
+        return `Gusts of up to ${Math.round(h.wind_gusts_10m[gust])} km/h around ${hhmm(h.time[gust])}.`;
+    }
+    const fog = hours.find((k) => isDenseFog(h.weather_code[k], h.visibility[k]));
+    if (fog !== undefined && !said.includes('visibility')) return `Dense fog around ${hhmm(h.time[fog])}.`;
+    const uv = highest(h.uv_index);
+    if (h.uv_index[uv] >= VERY_HIGH_UV && !said.includes('UV')) {
+        return `${h.uv_index[uv] >= EXTREME_UV ? 'Extreme' : 'Very high'} UV around ${hhmm(h.time[uv])}.`;
+    }
+    return '';
+}
+
+function temperatureSentence(d, hours) {
+    const { time, temperature_2m: temperature } = d.hourly;
+    const night = hours.filter((k) => partOfDay(hourOf(time[k])) === 'night');
+    const low = `Low of ${degrees(Math.min(...night.map((k) => temperature[k])))} tonight`;
+    const [today, tomorrow] = d.daily.temperature_2m_max.map(Math.round);
+    // After midnight the day ahead is already today, with no earlier high to compare it to.
+    if (hourOf(time[hours[0]]) < 6) return `${low}, and up to ${degrees(today)} today.`;
+    let change = 'similar';
+    if (tomorrow - today >= TEMPERATURE_CHANGE) change = 'warmer';
+    if (today - tomorrow >= TEMPERATURE_CHANGE) change = 'colder';
+    return `${low}, and ${change} tomorrow, up to ${degrees(tomorrow)}.`;
+}
+
+function summary(d) {
+    const hours = summaryHours(d);
+    return [skySentence(d, hours), warningSentence(d, hours), temperatureSentence(d, hours)]
+        .filter(Boolean).join(' ');
 }
 
 function renderNow(d, place) {
@@ -241,6 +403,7 @@ function renderNow(d, place) {
     const phrase = detail(d);
     $('.now-detail').textContent = phrase;
     $('.now-detail').hidden = !phrase;
+    $('.now-summary').textContent = summary(d);
     $('.now-feels').textContent = `Feels like ${degrees(d.current.apparent_temperature)}`;
     $('.now-place').textContent = place.name;
 }

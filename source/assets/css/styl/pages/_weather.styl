@@ -56,6 +56,12 @@
         color $neonBlue
         font-family $roboto
         font-size "clamp(%s, 1vw, %s)" % (rem(16) rem(18))
+    // How the weather evolves: a row of its own. The padding keeps the lines at 800px while
+    // the paragraph takes the whole row, so nothing fits beside it.
+    &-summary
+        width 100%
+        text-wrap pretty
+        padding-right unquote("max(0px, 100% - 50rem)")
 
 // $Details
 // Wind, humidity, sunrise and sunset in a row: the label like the design's post meta
