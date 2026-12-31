@@ -16,7 +16,8 @@ const REVERSE_API = 'https://nominatim.openstreetmap.org/reverse';
 const DEFAULT_PLACE = { lat: 38.84078, lon: 0.10574, name: 'Dénia', tz: 'Europe/Madrid' };
 const GEOLOCATION_WAIT = 10_000;
 
-// WMO weather codes -> name (as in weather.py) and day/night emoji.
+// WMO weather codes -> name and day/night emoji. The names say the intensity; what else is
+// worth knowing goes in detail(). The dropdown's weather.py has its own, shorter names.
 // Emoji are a stand-in until the icons become SVGs; every icon carries data-code,
 // data-kind and data-period so it can be swapped without touching this table.
 const CODES = {
@@ -25,31 +26,49 @@ const CODES = {
     2: ['Partly cloudy', '⛅', '☁️'],
     3: ['Overcast', '☁️', '☁️'],
     45: ['Fog', '🌫️', '🌫️'],
-    48: ['Fog', '🌫️', '🌫️'],
-    51: ['Drizzle', '🌦️', '🌧️'],
+    48: ['Freezing fog', '🌫️', '🌫️'],
+    51: ['Light drizzle', '🌦️', '🌧️'],
     53: ['Drizzle', '🌦️', '🌧️'],
-    55: ['Drizzle', '🌦️', '🌧️'],
-    61: ['Rain', '🌧️', '🌧️'],
+    55: ['Heavy drizzle', '🌦️', '🌧️'],
+    56: ['Freezing drizzle', '🌧️', '🌧️'],
+    57: ['Freezing drizzle', '🌧️', '🌧️'],
+    61: ['Light rain', '🌧️', '🌧️'],
     63: ['Rain', '🌧️', '🌧️'],
     65: ['Heavy rain', '🌧️', '🌧️'],
-    71: ['Snow', '🌨️', '🌨️'],
+    66: ['Freezing rain', '🌧️', '🌧️'],
+    67: ['Freezing rain', '🌧️', '🌧️'],
+    71: ['Light snow', '🌨️', '🌨️'],
     73: ['Snow', '🌨️', '🌨️'],
     75: ['Heavy snow', '❄️', '❄️'],
-    80: ['Rain showers', '🌦️', '🌧️'],
-    81: ['Rain showers', '🌦️', '🌧️'],
+    77: ['Snow grains', '🌨️', '🌨️'],
+    80: ['Light showers', '🌦️', '🌧️'],
+    81: ['Showers', '🌦️', '🌧️'],
     82: ['Heavy showers', '🌧️', '🌧️'],
+    85: ['Snow showers', '🌨️', '🌨️'],
+    86: ['Heavy snow showers', '❄️', '❄️'],
     95: ['Thunderstorm', '⛈️', '⛈️'],
     96: ['Thunderstorm', '⛈️', '⛈️'],
     99: ['Thunderstorm', '⛈️', '⛈️'],
 };
 
+// Thresholds for detail().
+const HEAVY_RAIN = 7.5; // mm/h
+const STRONG_GUSTS = 50; // km/h
+const VERY_STRONG_GUSTS = 70; // km/h
+const LOW_VISIBILITY = 200; // m
+const VERY_HIGH_UV = 8; // WHO scale
+const EXTREME_UV = 11; // WHO scale
+const EASING_HOURS = 6;
+const EXPECTED_HOURS = 3;
+const EXPECTED_PROBABILITY = 50; // %
+
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-// Same groups as weather.py's kind(): sun, cloud, rain, snow, storm.
+// Groups: sun, cloud, rain, snow, storm.
 function kind(code) {
     if (code === 0 || code === 1) return 'sun';
     if (code >= 95) return 'storm';
-    if (code >= 71 && code <= 77) return 'snow';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
     if (code >= 51) return 'rain';
     return 'cloud';
 }
@@ -153,7 +172,7 @@ async function fetchForecast(place) {
         latitude: place.lat,
         longitude: place.lon,
         timezone: place.tz,
-        current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day',
+        current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day,precipitation,wind_gusts_10m,visibility,uv_index',
         hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
         daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
         forecast_days: 6,
@@ -174,11 +193,52 @@ function showStatus(state, text) {
     status.hidden = false;
 }
 
+const isWet = (code) => ['rain', 'snow', 'storm'].includes(kind(code));
+
+// A short phrase that adds to the condition's name, or '' if there is nothing to add.
+// Only one is shown: the first rule that applies.
+function detail(d) {
+    const { weather_code: code, precipitation, interval, visibility } = d.current;
+    const gusts = d.current.wind_gusts_10m;
+    const uv = d.current.uv_index;
+    const h = d.hourly;
+    const now = currentHourIndex(d);
+    // The first of the next hours that passes the test, as an index, or undefined.
+    const nextHour = (hours, test) => h.time.map((_, k) => k).slice(now + 1, now + 1 + hours).find(test);
+
+    if (code === 99) return 'with heavy hail';
+    if (code === 96) return 'with hail';
+    // precipitation is the sum of the last interval (15 minutes), not a rate.
+    if (kind(code) === 'storm' && precipitation * (3600 / interval) >= HEAVY_RAIN) return 'with heavy rain';
+    if (gusts >= VERY_STRONG_GUSTS) return 'with very strong gusts';
+    if (gusts >= STRONG_GUSTS) return 'with strong gusts';
+    if ((code === 45 || code === 48) && visibility !== null && visibility < LOW_VISIBILITY) {
+        return 'with very low visibility';
+    }
+    if (isWet(code)) {
+        const dry = nextHour(EASING_HOURS, (k) => !isWet(h.weather_code[k]));
+        if (dry !== undefined) return `easing around ${hhmm(h.time[dry])}`;
+    } else {
+        const wet = nextHour(EXPECTED_HOURS, (k) => isWet(h.weather_code[k])
+            && h.precipitation_probability[k] >= EXPECTED_PROBABILITY);
+        if (wet !== undefined) {
+            const what = kind(h.weather_code[wet]) === 'snow' ? 'snow' : 'rain';
+            return `${what} expected around ${hhmm(h.time[wet])}`;
+        }
+    }
+    if (uv >= EXTREME_UV) return 'with extreme UV';
+    if (uv >= VERY_HIGH_UV) return 'with very high UV';
+    return '';
+}
+
 function renderNow(d, place) {
     const c = info(d.current.weather_code);
     $('.now-icon').replaceWith(icon(d.current.weather_code, d.current.is_day, 'now-icon'));
     $('.now-temp').textContent = degrees(d.current.temperature_2m);
     $('.now-condition').textContent = c.name;
+    const phrase = detail(d);
+    $('.now-detail').textContent = phrase;
+    $('.now-detail').hidden = !phrase;
     $('.now-feels').textContent = `Feels like ${degrees(d.current.apparent_temperature)}`;
     $('.now-place').textContent = place.name;
 }
