@@ -8,6 +8,13 @@
 // Every block starts with the HTML attribute hidden until the forecast arrives, so the
 // display rules go on :not([hidden]) to keep it working.
 
+// $Icons
+// As big as the text would be: each block sets the size with font-size.
+
+.icon
+    width 1em
+    height 1em
+
 // $Now
 // Laid out like the design's hero ("HOLA," + "ME LLAMO / MIGUEL MORERA."), at a medium
 // size: the temperature in Tanker and, beside it, the place, the condition and feels like.
@@ -23,7 +30,6 @@
     p
         margin-bottom 0
     &-icon
-        line-height 1
         font-size "clamp(%s, 6vw, %s)" % (rem(64) rem(115))
     &-temp
         line-height .85
@@ -163,7 +169,6 @@
         color $transparentWhite
         text-transform uppercase
     &-icon
-        line-height 1
         font-size rem(32)
     &-temp
         line-height 1
@@ -195,9 +200,8 @@
     &-today &-name
         color $neonBlue
     &-icon
-        line-height 1
         font-size rem(32)
-        text-align center
+        justify-self center
     &-rain
         color $moonstone
         font-size rem(16)

@@ -16,40 +16,42 @@ const REVERSE_API = 'https://nominatim.openstreetmap.org/reverse';
 const DEFAULT_PLACE = { lat: 38.84078, lon: 0.10574, name: 'Dénia', tz: 'Europe/Madrid' };
 const GEOLOCATION_WAIT = 10_000;
 
-// WMO weather codes -> name and day/night emoji. The names say the intensity; what else is
-// worth knowing goes in detail(). The dropdown's weather.py has its own, shorter names.
-// Emoji are a stand-in until the icons become SVGs; every icon carries data-code,
-// data-kind and data-period so it can be swapped without touching this table.
+// WMO weather codes -> name, icon and, when it differs, the icon at night (files in
+// assets/images/icons). The names say the intensity; what else is worth knowing goes in
+// detail(). The dropdown's weather.py has its own, shorter names.
 const CODES = {
-    0: ['Clear', '☀️', '🌙'],
-    1: ['Mainly clear', '🌤️', '🌙'],
-    2: ['Partly cloudy', '⛅', '☁️'],
-    3: ['Overcast', '☁️', '☁️'],
-    45: ['Fog', '🌫️', '🌫️'],
-    48: ['Freezing fog', '🌫️', '🌫️'],
-    51: ['Light drizzle', '🌦️', '🌧️'],
-    53: ['Drizzle', '🌦️', '🌧️'],
-    55: ['Heavy drizzle', '🌦️', '🌧️'],
-    56: ['Freezing drizzle', '🌧️', '🌧️'],
-    57: ['Freezing drizzle', '🌧️', '🌧️'],
-    61: ['Light rain', '🌧️', '🌧️'],
-    63: ['Rain', '🌧️', '🌧️'],
-    65: ['Heavy rain', '🌧️', '🌧️'],
-    66: ['Freezing rain', '🌧️', '🌧️'],
-    67: ['Freezing rain', '🌧️', '🌧️'],
-    71: ['Light snow', '🌨️', '🌨️'],
-    73: ['Snow', '🌨️', '🌨️'],
-    75: ['Heavy snow', '❄️', '❄️'],
-    77: ['Snow grains', '🌨️', '🌨️'],
-    80: ['Light showers', '🌦️', '🌧️'],
-    81: ['Showers', '🌦️', '🌧️'],
-    82: ['Heavy showers', '🌧️', '🌧️'],
-    85: ['Snow showers', '🌨️', '🌨️'],
-    86: ['Heavy snow showers', '❄️', '❄️'],
-    95: ['Thunderstorm', '⛈️', '⛈️'],
-    96: ['Thunderstorm', '⛈️', '⛈️'],
-    99: ['Thunderstorm', '⛈️', '⛈️'],
+    0: ['Clear', 'sunny', 'clear-night'],
+    1: ['Mainly clear', 'sunny', 'clear-night'],
+    2: ['Partly cloudy', 'partly-cloudy', 'partly-cloudy-night'],
+    3: ['Overcast', 'overcast'],
+    45: ['Fog', 'fog'],
+    48: ['Freezing fog', 'freezing-fog'],
+    51: ['Light drizzle', 'drizzle'],
+    53: ['Drizzle', 'drizzle'],
+    55: ['Heavy drizzle', 'drizzle'],
+    56: ['Freezing drizzle', 'freezing-rain'],
+    57: ['Freezing drizzle', 'freezing-rain'],
+    61: ['Light rain', 'light-rain'],
+    63: ['Rain', 'moderate-rain'],
+    65: ['Heavy rain', 'heavy-rain'],
+    66: ['Freezing rain', 'freezing-rain'],
+    67: ['Freezing rain', 'freezing-rain'],
+    71: ['Light snow', 'light-snow'],
+    73: ['Snow', 'moderate-snow'],
+    75: ['Heavy snow', 'heavy-snow'],
+    77: ['Snow grains', 'snow-grains'],
+    80: ['Light showers', 'rain-showers'],
+    81: ['Showers', 'rain-showers'],
+    82: ['Heavy showers', 'heavy-rain'],
+    85: ['Snow showers', 'snow-showers'],
+    86: ['Heavy snow showers', 'snow-showers'],
+    95: ['Thunderstorm', 'thunderstorm'],
+    96: ['Thunderstorm', 'thunderstorm'],
+    99: ['Thunderstorm', 'thunderstorm'],
 };
+
+// assets/images is Vite's public folder, so its files are served from the page's own folder.
+const ICONS = `${import.meta.env.BASE_URL}icons/`;
 
 // Thresholds for detail().
 const HEAVY_RAIN = 7.5; // mm/h
@@ -74,7 +76,7 @@ function kind(code) {
 }
 
 function info(code) {
-    const [name, day, night] = CODES[code] ?? ['', '☁️', '☁️'];
+    const [name, day, night = day] = CODES[code] ?? ['', 'overcast'];
     return { name, day, night, kind: kind(code) };
 }
 
@@ -95,12 +97,12 @@ function el(tag, attrs = {}, ...children) {
 
 function icon(code, isDay, className = '') {
     const c = info(code);
-    return el('span', {
+    return el('img', {
         class: ['icon', className].filter(Boolean).join(' '),
-        role: 'img',
-        'aria-label': c.name || 'Weather',
+        src: `${ICONS}${isDay ? c.day : c.night}.svg`,
+        alt: c.name || 'Weather',
         dataset: { code, kind: c.kind, period: isDay ? 'day' : 'night' },
-    }, isDay ? c.day : c.night);
+    });
 }
 
 const degrees = (t) => `${Math.round(t)}°`;
